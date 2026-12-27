@@ -6,6 +6,19 @@ config KERNELVERSION
 	string
 	option env="KERNELVERSION"
 
+# 2026-12-27 (R3 verdict): Android 17 FCM level 7 kernel requirements list these three toolchain
+# symbols (kernel/configs/t/android-4.14/android-base.config). Upstream 4.14 does not define them;
+# this kernel is built with clang + LLVM's integrated assembler + ld.lld (verified in .vmlinux.cmd),
+# so declare them so the VINTF kernel requirement check can see the truth.
+config CC_IS_CLANG
+	def_bool y
+
+config AS_IS_LLVM
+	def_bool y
+
+config LD_IS_LLD
+	def_bool y
+
 config DEFCONFIG_LIST
 	string
 	depends on !UML

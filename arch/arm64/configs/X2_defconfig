@@ -34,7 +34,7 @@ CONFIG_DEFAULT_USE_ENERGY_AWARE=y
 CONFIG_BLK_DEV_INITRD=y
 # CONFIG_RD_XZ is not set
 # CONFIG_RD_LZO is not set
-# CONFIG_RD_LZ4 is not set
+CONFIG_RD_LZ4=y
 CONFIG_KALLSYMS_ALL=y
 CONFIG_BPF_SYSCALL=y
 CONFIG_BPF_JIT_ALWAYS_ON=y
@@ -786,3 +786,6 @@ CONFIG_QCA_CLD_WLAN=y
 # waiting to happen. WARN_ONLY keeps it non-fatal while the details are collected and fixed.
 CONFIG_DEBUG_SECTION_MISMATCH=y
 CONFIG_SECTION_MISMATCH_WARN_ONLY=y
+
+# R3 (2026-12-27): A17 FCM level 7 kernel requirement
+CONFIG_HIDRAW=y
