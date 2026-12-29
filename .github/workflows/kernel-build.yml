@@ -52,29 +52,43 @@ jobs:
           "$HOME/toolchain/clang-r596125/bin/clang" --version | head -2
           df -h / | tail -1
 
+      - name: stage short-path source tree + python2 shim
+        run: |
+          set -eu
+          # qcacld compile commands come close to MAX_ARG_STRLEN; build from a short path.
+          # dtbo.img rule hardcodes `python2`; mkdtboimg.py runs under python3.
+          mkdir -p "$HOME/bin" "$HOME/k"
+          ln -sf "$(command -v python3)" "$HOME/bin/python2"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          cp -a "$GITHUB_WORKSPACE/." "$HOME/k/"
+          rm -rf "$HOME/k/.git"
+          du -sh "$HOME/k" | tail -1
+
       - name: configure X2_defconfig
         run: |
           set -eu
-          export PATH="$HOME/toolchain/clang-r596125/bin:$PATH"
-          make O="$RUNNER_TEMP/kout" ARCH=arm64 X2_defconfig \
+          export PATH="$HOME/toolchain/clang-r596125/bin:$HOME/bin:$PATH"
+          cd "$HOME/k"
+          make O="$HOME/kout" ARCH=arm64 X2_defconfig \
             CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1
-          test -s "$RUNNER_TEMP/kout/.config"
+          test -s "$HOME/kout/.config"
 
       - name: compile kernel + dtbo + modules
         run: |
           set -eu
-          export PATH="$HOME/toolchain/clang-r596125/bin:$PATH"
-          make O="$RUNNER_TEMP/kout" ARCH=arm64 -j"$(nproc)" \
+          export PATH="$HOME/toolchain/clang-r596125/bin:$HOME/bin:$PATH"
+          cd "$HOME/k"
+          make O="$HOME/kout" ARCH=arm64 -j"$(nproc)" \
             CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 \
             Image.gz-dtb dtbo.img modules
-          ls -lh "$RUNNER_TEMP/kout/arch/arm64/boot/Image.gz-dtb" \
-                 "$RUNNER_TEMP/kout/arch/arm64/boot/dtbo.img"
-          find "$RUNNER_TEMP/kout" -name '*.ko' | head -5
+          ls -lh "$HOME/kout/arch/arm64/boot/Image.gz-dtb" \
+                 "$HOME/kout/arch/arm64/boot/dtbo.img"
+          find "$HOME/kout" -name '*.ko' | head -5
 
       - name: assert hardened / FCM config values
         run: |
           set -eu
-          C="$RUNNER_TEMP/kout/.config"
+          C="$HOME/kout/.config"
           for opt in \
             CONFIG_HIDRAW=y CONFIG_RD_LZ4=y CONFIG_MODULE_SIG=y CONFIG_MODULE_SIG_FORCE=y \
             CONFIG_MODULE_SIG_SHA512=y CONFIG_INIT_ON_FREE_DEFAULT_ON=y CONFIG_REFCOUNT_FULL=y \
