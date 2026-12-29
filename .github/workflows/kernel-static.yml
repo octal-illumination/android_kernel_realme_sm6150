@@ -1,0 +1,70 @@
+# Note: This code is purely AI-generated.
+# Kernel static CI: apply the build patches from the manifests repo, parse X2_defconfig,
+# assert the A17 FCM / security-critical configs, and check the tree for obvious breakage.
+# A full kernel compile needs the 3.5 GB AOSP clang prebuilt; that stays on the build host.
+name: kernel-static
+on:
+  push:
+    branches: [lineage-24.0]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install host build deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc flex bison libssl-dev libelf-dev build-essential
+
+      - name: apply kernel patches from manifests repo
+        run: |
+          set -eu
+          git clone --quiet --depth 1 -b lineage-24.0 \
+            https://github.com/octal-illumination/manifests.git "$RUNNER_TEMP/manifests"
+          applied=0
+          for p in "$RUNNER_TEMP"/manifests/patches/*.patch; do
+            if git apply --check -p4 "$p" 2>/dev/null; then
+              git apply -p4 "$p"
+              echo "applied $(basename "$p")"
+              applied=$((applied+1))
+            else
+              echo "skip $(basename "$p") (not a kernel patch or already present)"
+            fi
+          done
+          echo "applied $applied kernel patch(es)"
+          test "$applied" -ge 1
+
+      - name: parse X2_defconfig
+        run: |
+          set -eu
+          OUT="$RUNNER_TEMP/kout"
+          make ARCH=arm64 O="$OUT" X2_defconfig
+          test -s "$OUT/.config"
+
+      - name: assert required configs (A17 FCM level 7 kernel + security)
+        run: |
+          set -eu
+          C="$RUNNER_TEMP/kout/.config"
+          missing=0
+          for opt in \
+            CONFIG_HIDRAW=y CONFIG_RD_LZ4=y CONFIG_MODULE_SIG=y CONFIG_MODULE_SIG_FORCE=y \
+            CONFIG_MODULE_SIG_SHA512=y CONFIG_SLAB_FREELIST_HARDENED=y CONFIG_HARDENED_USERCOPY=y \
+            CONFIG_INIT_STACK_ALL_ZERO=y CONFIG_INIT_ON_ALLOC_DEFAULT_ON=y \
+            CONFIG_BUG_ON_DATA_CORRUPTION=y CONFIG_SCHED_STACK_END_CHECK=y \
+            CONFIG_RANDOMIZE_BASE=y CONFIG_STATIC_USERMODEHELPER=y CONFIG_BPF_JIT_ALWAYS_ON=y; do
+            grep -qx "$opt" "$C" || { echo "MISSING $opt"; missing=$((missing+1)); }
+          done
+          test "$missing" -eq 0
+
+      - name: size_append must not be the slow per-file loop (C123 class)
+        run: |
+          set -eu
+          if grep -nE 'size_append[[:space:]]*\?=|define size_append' scripts/Makefile.lib | head -5; then
+            grep -q "wc -c" scripts/Makefile.lib || { echo "FAIL: size_append slow loop present"; exit 1; }
+          fi
+          echo "size_append check ok"
