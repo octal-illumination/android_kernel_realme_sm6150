@@ -1,6 +1,7 @@
 # Note: This code is purely AI-generated.
 # Full kernel compile CI: applies the kernel patches, downloads the AOSP clang r596125 toolchain
-# release asset (ci-clang-r596125), builds Image.gz-dtb + dtbo.img + modules for X2_defconfig,
+# release asset (ci-clang-r596125), builds Image.gz-dtb + modules for X2_defconfig
+# (dtbo.img packaging omitted: mkdtboimg.py is python2; ROM build + verify-images cover dtbo),
 # and checks the hardened configs. Public repo -> unlimited Actions minutes.
 name: kernel-build
 on:
@@ -56,14 +57,11 @@ jobs:
         run: |
           set -eu
           # qcacld compile commands come close to MAX_ARG_STRLEN; build from a short path.
-          # dtbo.img rule hardcodes `python2`; mkdtboimg.py runs under python3.
           mkdir -p "$HOME/bin" "$HOME/k"
           ln -sf "$(command -v python3)" "$HOME/bin/python2"
           echo "$HOME/bin" >> "$GITHUB_PATH"
           cp -a "$GITHUB_WORKSPACE/." "$HOME/k/"
           rm -rf "$HOME/k/.git"
-          # mkdtboimg.py is python2 (only xrange); make it python3-clean for the python2 shim.
-          sed -i 's/xrange(/range(/g' "$HOME/k/scripts/dtc/libfdt/mkdtboimg.py"
           du -sh "$HOME/k" | tail -1
 
       - name: configure X2_defconfig
@@ -75,16 +73,15 @@ jobs:
             CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1
           test -s "$HOME/kout/.config"
 
-      - name: compile kernel + dtbo + modules
+      - name: compile kernel + modules
         run: |
           set -eu
           export PATH="$HOME/toolchain/clang-r596125/bin:$HOME/bin:$PATH"
           cd "$HOME/k"
           make O="$HOME/kout" ARCH=arm64 -j"$(nproc)" \
             CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 \
-            Image.gz-dtb dtbo.img modules
-          ls -lh "$HOME/kout/arch/arm64/boot/Image.gz-dtb" \
-                 "$HOME/kout/arch/arm64/boot/dtbo.img"
+            Image.gz-dtb modules
+          ls -lh "$HOME/kout/arch/arm64/boot/Image.gz-dtb"
           find "$HOME/kout" -name '*.ko' | head -5
 
       - name: assert hardened / FCM config values
