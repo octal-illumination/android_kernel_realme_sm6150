@@ -62,6 +62,8 @@ jobs:
           echo "$HOME/bin" >> "$GITHUB_PATH"
           cp -a "$GITHUB_WORKSPACE/." "$HOME/k/"
           rm -rf "$HOME/k/.git"
+          # mkdtboimg.py is python2 (only xrange); make it python3-clean for the python2 shim.
+          sed -i 's/xrange(/range(/g' "$HOME/k/scripts/dtc/libfdt/mkdtboimg.py"
           du -sh "$HOME/k" | tail -1
 
       - name: configure X2_defconfig
