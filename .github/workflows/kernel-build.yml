@@ -1,0 +1,84 @@
+# Note: This code is purely AI-generated.
+# Full kernel compile CI: applies the kernel patches, downloads the AOSP clang r596125 toolchain
+# release asset (ci-clang-r596125), builds Image.gz-dtb + dtbo.img + modules for X2_defconfig,
+# and checks the hardened configs. Public repo -> unlimited Actions minutes.
+name: kernel-build
+on:
+  push:
+    branches: [lineage-24.0]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install host build deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc flex bison libssl-dev libelf-dev build-essential \
+            binutils-aarch64-linux-gnu lz4
+
+      - name: apply kernel patches from manifests repo
+        run: |
+          set -eu
+          git clone --quiet --depth 1 -b lineage-24.0 \
+            https://github.com/octal-illumination/manifests.git "$RUNNER_TEMP/manifests"
+          applied=0
+          for p in "$RUNNER_TEMP"/manifests/patches/*.patch; do
+            if git apply --check -p4 "$p" 2>/dev/null; then
+              git apply -p4 "$p"
+              echo "applied $(basename "$p")"
+              applied=$((applied+1))
+            fi
+          done
+          echo "applied $applied kernel patch(es)"
+          test "$applied" -ge 1
+
+      - name: fetch AOSP clang r596125 toolchain (release asset)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          mkdir -p "$HOME/toolchain"
+          gh release download ci-clang-r596125 -R "$GITHUB_REPOSITORY" \
+            -p clang-r596125.tar.gz -O "$RUNNER_TEMP/clang.tgz"
+          tar -xzf "$RUNNER_TEMP/clang.tgz" -C "$HOME/toolchain"
+          rm -f "$RUNNER_TEMP/clang.tgz"
+          "$HOME/toolchain/clang-r596125/bin/clang" --version | head -2
+          df -h / | tail -1
+
+      - name: configure X2_defconfig
+        run: |
+          set -eu
+          export PATH="$HOME/toolchain/clang-r596125/bin:$PATH"
+          make O="$RUNNER_TEMP/kout" ARCH=arm64 X2_defconfig \
+            CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1
+          test -s "$RUNNER_TEMP/kout/.config"
+
+      - name: compile kernel + dtbo + modules
+        run: |
+          set -eu
+          export PATH="$HOME/toolchain/clang-r596125/bin:$PATH"
+          make O="$RUNNER_TEMP/kout" ARCH=arm64 -j"$(nproc)" \
+            CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 \
+            Image.gz-dtb dtbo.img modules
+          ls -lh "$RUNNER_TEMP/kout/arch/arm64/boot/Image.gz-dtb" \
+                 "$RUNNER_TEMP/kout/arch/arm64/boot/dtbo.img"
+          find "$RUNNER_TEMP/kout" -name '*.ko' | head -5
+
+      - name: assert hardened / FCM config values
+        run: |
+          set -eu
+          C="$RUNNER_TEMP/kout/.config"
+          for opt in \
+            CONFIG_HIDRAW=y CONFIG_RD_LZ4=y CONFIG_MODULE_SIG=y CONFIG_MODULE_SIG_FORCE=y \
+            CONFIG_MODULE_SIG_SHA512=y CONFIG_INIT_ON_FREE_DEFAULT_ON=y CONFIG_REFCOUNT_FULL=y \
+            CONFIG_SECURITY_DMESG_RESTRICT=y CONFIG_STRICT_KERNEL_RWX=y CONFIG_ARM64_PAN=y; do
+            grep -qx "$opt" "$C" || { echo "MISSING $opt"; exit 1; }
+          done
+          echo "all config assertions passed"
