@@ -792,3 +792,8 @@ CONFIG_SECTION_MISMATCH_WARN_ONLY=y
 
 # R3 (2026-12-27): A17 FCM level 7 kernel requirement
 CONFIG_HIDRAW=y
+
+# Extra network options from the in-tree Lineage/AOSP 4.14 sources (P6-5 evaluation)
+CONFIG_TCP_CONG_BBR=y
+CONFIG_NET_SCH_FQ=y
+CONFIG_WIREGUARD=y
