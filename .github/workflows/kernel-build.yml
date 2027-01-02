@@ -91,7 +91,8 @@ jobs:
           for opt in \
             CONFIG_HIDRAW=y CONFIG_RD_LZ4=y CONFIG_MODULE_SIG=y CONFIG_MODULE_SIG_FORCE=y \
             CONFIG_MODULE_SIG_SHA512=y CONFIG_INIT_ON_FREE_DEFAULT_ON=y CONFIG_REFCOUNT_FULL=y \
-            CONFIG_SECURITY_DMESG_RESTRICT=y CONFIG_STRICT_KERNEL_RWX=y CONFIG_ARM64_PAN=y; do
+            CONFIG_SECURITY_DMESG_RESTRICT=y CONFIG_STRICT_KERNEL_RWX=y CONFIG_ARM64_PAN=y \
+            CONFIG_TCP_CONG_ADVANCED=y CONFIG_TCP_CONG_BBR=y CONFIG_NET_SCH_FQ=y CONFIG_WIREGUARD=y; do
             grep -qx "$opt" "$C" || { echo "MISSING $opt"; exit 1; }
           done
           echo "all config assertions passed"

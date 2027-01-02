@@ -794,6 +794,9 @@ CONFIG_SECTION_MISMATCH_WARN_ONLY=y
 CONFIG_HIDRAW=y
 
 # Extra network options from the in-tree Lineage/AOSP 4.14 sources (P6-5 evaluation)
+# BBR sits inside `if TCP_CONG_ADVANCED` (net/ipv4/Kconfig); enable the parent so the
+# child is visible (without it Kconfig silently drops CONFIG_TCP_CONG_BBR).
+CONFIG_TCP_CONG_ADVANCED=y
 CONFIG_TCP_CONG_BBR=y
 CONFIG_NET_SCH_FQ=y
 CONFIG_WIREGUARD=y
